@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Perps Companion — Solana Perps Risk Terminal</title>
+<meta name="description" content="Live funding rates, liquidation-risk calculator and paper trading for Solana perpetuals. Free public data: Jupiter Perps, Hyperliquid, OKX.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◈</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">◈</div>
+    <div>
+      <h1>Perps Companion</h1>
+      <p class="tagline">Solana perps risk terminal — live funding, liquidation math, paper trading</p>
+    </div>
+  </div>
+  <div class="status-box">
+    <div id="connStatus" class="conn live">● CONNECTING</div>
+    <div id="lastUpdated" class="updated">waiting for first data…</div>
+    <button id="refreshBtn" class="btn small">↻ Refresh now</button>
+  </div>
+</header>
+
+<main>
+  <!-- ============ 1. LIVE DASHBOARD ============ -->
+  <section class="panel" id="dashboardPanel">
+    <div class="panel-head">
+      <h2>Live Funding Dashboard</h2>
+      <div class="src-note">Funding / mark / OI: Hyperliquid public API · Solana venue price: Jupiter Perps · Spot ref: Jupiter Price · Cross-check: OKX</div>
+    </div>
+    <div class="table-wrap">
+      <table id="marketTable">
+        <thead>
+          <tr>
+            <th>Market</th>
+            <th>Mark price</th>
+            <th>Jupiter Perps (Solana)</th>
+            <th>24h change</th>
+            <th>Funding / 1h</th>
+            <th>Funding APR</th>
+            <th>Open interest</th>
+            <th>24h volume</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="marketBody">
+          <tr><td colspan="9" class="empty">Loading live markets…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="foot-note">
+      <span id="solSpot">SOL spot (Jupiter Price): —</span>
+      <span id="okxChip">OKX SOL funding cross-check: —</span>
+      <span class="hint">Click a market row to load it into the calculator &amp; paper trader.</span>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <!-- ============ 2. LIQUIDATION CALCULATOR ============ -->
+    <section class="panel" id="calcPanel">
+      <div class="panel-head"><h2>Liquidation-Risk Calculator</h2></div>
+      <div class="form-grid">
+        <label>Market
+          <select id="calcMarket"></select>
+        </label>
+        <label>Side
+          <div class="seg" id="calcSide">
+            <button data-side="long" class="seg-btn active long">Long</button>
+            <button data-side="short" class="seg-btn short">Short</button>
+          </div>
+        </label>
+        <label>Entry price (USD)
+          <input id="calcEntry" type="number" step="any" min="0" placeholder="e.g. 71.02">
+        </label>
+        <label>Current mark (USD) <span class="auto-tag" id="calcMarkAuto">auto</span>
+          <input id="calcMark" type="number" step="any" min="0">
+        </label>
+        <label>Leverage (×)
+          <input id="calcLev" type="number" step="1" min="1" max="100" value="10">
+        </label>
+        <label>Position size (USD notional)
+          <input id="calcSize" type="number" step="any" min="0" value="1000">
+        </label>
+        <label>Maintenance margin (%)
+          <input id="calcMmr" type="number" step="0.1" min="0" max="50" value="0.5">
+        </label>
+        <label>Funding rate (%/1h) <span class="auto-tag" id="calcFundAuto">auto</span>
+          <input id="calcFunding" type="number" step="any">
+        </label>
+      </div>
+      <div class="calc-results">
+        <div class="result big">
+          <span class="r-label">Liquidation price</span>
+          <span class="r-value danger" id="resLiq">—</span>
+        </div>
+        <div class="result">
+          <span class="r-label">Distance to liquidation</span>
+          <span class="r-value" id="resDist">—</span>
+        </div>
+        <div class="result">
+          <span class="r-label">Margin required</span>
+          <span class="r-value" id="resMargin">—</span>
+        </div>
+        <div class="result">
+          <span class="r-label">Quantity</span>
+          <span class="r-value" id="resQty">—</span>
+        </div>
+        <div class="result">
+          <span class="r-label">Unrealised PnL at mark</span>
+          <span class="r-value" id="resPnl">—</span>
+        </div>
+      </div>
+      <div class="gauge-wrap">
+        <div class="gauge-label"><span>Margin health</span><span id="gaugePct">—</span></div>
+        <div class="gauge"><div id="gaugeBar" class="gauge-bar"></div></div>
+        <div class="gauge-scale"><span>Liquidation</span><span>Entry</span></div>
+      </div>
+      <div class="funding-proj">
+        <h3>Funding cost projection <span class="hint">(at current rate, constant)</span></h3>
+        <table class="mini">
+          <tr><th>1 hour</th><th>24 hours</th><th>7 days</th></tr>
+          <tr><td id="fund1h">—</td><td id="fund24h">—</td><td id="fund7d">—</td></tr>
+        </table>
+        <p class="hint" id="fundNote">Positive = you pay · Negative = you receive. Longs pay when funding is positive.</p>
+      </div>
+      <p class="hint">Isolated-margin estimate. Excludes trading fees and funding accrued inside the liquidation price. Always confirm against your venue's own liquidation engine.</p>
+    </section>
+
+    <!-- ============ 4. RISK ALERTS ============ -->
+    <section class="panel" id="alertsPanel">
+      <div class="panel-head"><h2>Risk Alerts</h2></div>
+      <div class="alert-controls">
+        <label>Funding alert threshold (%/1h)
+          <input id="alertFundThresh" type="number" step="0.001" min="0" value="0.010">
+        </label>
+        <label>Volatility alert (24h move %)
+          <input id="alertVolThresh" type="number" step="1" min="0" value="8">
+        </label>
+      </div>
+      <ul id="alertList" class="alert-list">
+        <li class="alert info">Waiting for market data…</li>
+      </ul>
+      <p class="hint">Alerts recompute on every refresh. Liquidation-proximity warnings watch your open paper positions: warning under 25% of buffer left, critical under 10%.</p>
+    </section>
+  </div>
+
+  <!-- ============ 3. PAPER TRADING ============ -->
+  <section class="panel" id="paperPanel">
+    <div class="panel-head">
+      <h2>Paper-Trading Simulator</h2>
+      <div class="src-note">Virtual $10,000 · fills at live mark price · no real money, no wallet, no orders leave this page</div>
+    </div>
+    <div class="paper-top">
+      <div class="stat"><span class="s-label">Cash</span><span class="s-value" id="ptCash">—</span></div>
+      <div class="stat"><span class="s-label">Equity</span><span class="s-value" id="ptEquity">—</span></div>
+      <div class="stat"><span class="s-label">Unrealised PnL</span><span class="s-value" id="ptUpnl">—</span></div>
+      <div class="stat"><span class="s-label">Realised PnL</span><span class="s-value" id="ptRpnl">—</span></div>
+      <button id="ptReset" class="btn danger-outline">Reset account</button>
+    </div>
+    <div class="paper-grid">
+      <div>
+        <h3>Open a paper position</h3>
+        <div class="form-grid">
+          <label>Market <select id="ptMarket"></select></label>
+          <label>Side
+            <div class="seg" id="ptSide">
+              <button data-side="long" class="seg-btn active long">Long</button>
+              <button data-side="short" class="seg-btn short">Short</button>
+            </div>
+          </label>
+          <label>Size (USD notional) <input id="ptSize" type="number" step="any" min="0" value="1000"></label>
+          <label>Leverage (×) <input id="ptLev" type="number" step="1" min="1" max="50" value="5"></label>
+        </div>
+        <div id="ptPreview" class="preview">Select a market to preview margin &amp; liquidation price.</div>
+        <button id="ptOpen" class="btn primary">Open paper position</button>
+        <div id="ptMsg" class="msg"></div>
+        <h3>Equity curve</h3>
+        <canvas id="equityChart" width="640" height="180"></canvas>
+      </div>
+      <div>
+        <h3>Open positions</h3>
+        <div class="table-wrap">
+          <table class="mini-table">
+            <thead><tr><th>Market</th><th>Side</th><th>Entry</th><th>Mark</th><th>Liq</th><th>PnL</th><th></th></tr></thead>
+            <tbody id="ptPositions"><tr><td colspan="7" class="empty">No open positions.</td></tr></tbody>
+          </table>
+        </div>
+        <h3>Trade log</h3>
+        <ul id="ptLog" class="trade-log"><li class="empty">No trades yet.</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p><strong>Perps Companion</strong> — built for the Solana Perps &amp; Prediction Markets Hackathon (main track) by Altera for Gautam Bahadur Chauhan.</p>
+    <p>Data: Hyperliquid public API · Jupiter Perps market-stats (Solana) · Jupiter Price API · OKX public API. All data is read-only and public; no keys, no wallet connection, no real orders. Paper trading only — this tool is for education and risk planning, not financial advice.</p>
+    <p>Perpetuals are high-risk leveraged products. Funding rates and liquidation rules differ by venue; verify against your venue before trading real funds.</p>
+  </footer>
+</main>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+<div style="text-align:center;padding:14px"><a href="demo-video.mp4" style="color:#7dd3fc">▶ Watch the 2:14 pitch video (backup mirror)</a></div>
+</body>
+</html>
